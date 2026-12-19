@@ -247,11 +247,11 @@ async function signIn(page) {
     async () => {
       const url = page.url();
       if (url.includes("auth.investopedia.com")) {
-        if (await page.locator("#username").count()) {
+        if (await page.locator("#username").isVisible().catch(() => false)) {
           needsEmail = true;
           return true;
         }
-        const btn = page.getByText("CONTINUE WITH EMAIL", { exact: false }).first();
+        const btn = page.getByText("CONTINUE WITH EMAIL", { exact: false }).filter({ visible: true }).first();
         if (await btn.count()) return true;
       }
       if (url.startsWith("https://www.investopedia.com/simulator") && !url.includes("/api/auth")) {
@@ -270,7 +270,7 @@ async function signIn(page) {
   }
 
   if (!needsEmail) {
-    const emailButton = page.getByText("CONTINUE WITH EMAIL", { exact: false }).first();
+    const emailButton = page.getByText("CONTINUE WITH EMAIL", { exact: false }).filter({ visible: true }).first();
     await emailButton.click({ timeout: 20000 });
     await page.waitForSelector("#username", { state: "visible", timeout: 30000 });
   }
