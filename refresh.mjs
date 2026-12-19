@@ -397,7 +397,7 @@ async function waitForPortfolioPage(page) {
   );
 }
 
-async function graphql(page, query, variables = {}) {
+async function graphqlOnce(page, query, variables = {}) {
   const result = await page.evaluate(
     async ({ query, variables }) => {
       const tokenRes = await fetch("/simulator/api/auth/token", {
@@ -439,6 +439,22 @@ async function graphql(page, query, variables = {}) {
   if (result.error) throw new Error(`Investopedia request failed: ${result.error}`);
   if (result.status !== 200) throw new Error(`Investopedia GraphQL returned HTTP ${result.status}.`);
   return result.json;
+}
+
+async function graphql(page, query, variables = {}) {
+  let lastErr;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      return await graphqlOnce(page, query, variables);
+    } catch (err) {
+      lastErr = err;
+      const message = String(err?.message || err);
+      if (!/Failed to fetch|NetworkError|HTTP 5\d\d/i.test(message) || attempt === 3) throw err;
+      console.warn(`Investopedia request failed (attempt ${attempt}). Retrying.`);
+      await sleep(3000 * attempt);
+    }
+  }
+  throw lastErr;
 }
 
 async function resolvePortfolioId(page, previous) {
@@ -507,12 +523,10 @@ async function main() {
     const portfolioId = await resolvePortfolioId(page, previous);
     console.log("Signed in. Reading the portfolio.");
 
-    const [summaryJson, stockJson, shortJson, optionJson] = await Promise.all([
-      graphql(page, SUMMARY_QUERY, { portfolioId }),
-      graphql(page, STOCK_QUERY, { portfolioId, holdingType: "STOCKS" }),
-      graphql(page, STOCK_QUERY, { portfolioId, holdingType: "SHORTS" }),
-      graphql(page, OPTION_QUERY, { portfolioId }),
-    ]);
+    const summaryJson = await graphql(page, SUMMARY_QUERY, { portfolioId });
+    const stockJson = await graphql(page, STOCK_QUERY, { portfolioId, holdingType: "STOCKS" });
+    const shortJson = await graphql(page, STOCK_QUERY, { portfolioId, holdingType: "SHORTS" });
+    const optionJson = await graphql(page, OPTION_QUERY, { portfolioId });
 
     const portfolio = readPortfolioData(summaryJson);
     const summary = portfolio.summary;
