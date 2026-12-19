@@ -413,7 +413,7 @@ async function waitForPortfolioPage(page) {
       if (!reloaded && Date.now() - started > 15000) {
         reloaded = true;
         console.log("Reloading the portfolio page to finish loading.");
-        await page.reload({ waitUntil: "domcontentloaded", timeout: 60000 }).catch(() => {});
+        await page.goto("https://www.investopedia.com/simulator/portfolio", { waitUntil: "domcontentloaded", timeout: 60000 }).catch(() => {});
         await page.waitForTimeout(2000);
         continue;
       }
@@ -513,24 +513,26 @@ async function main() {
   const secretPrevious = await tryReadInlineSnapshot();
   const previous = mergeStopLossSources(cachePrevious, secretPrevious) || (await tryReadSnapshot(LOCAL_FILE));
 
-  console.log("Opening a headless browser.");
+  console.log("Opening a browser.");
+  const headless = !process.env.DISPLAY;
   const browser = await chromium.launch({
-    headless: true,
+    headless,
     channel: "chromium",
     args: [
       "--no-sandbox",
       "--disable-dev-shm-usage",
       "--disable-blink-features=AutomationControlled",
+      "--window-size=1280,800",
     ],
   });
 
   try {
+    const version = browser.version();
     const context = await browser.newContext({
       viewport: { width: 1280, height: 800 },
       locale: "en-US",
       timezoneId: "America/New_York",
-      userAgent:
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
+      userAgent: `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${version} Safari/537.36`,
     });
     await context.addInitScript(() => {
       Object.defineProperty(navigator, "webdriver", { get: () => undefined });
