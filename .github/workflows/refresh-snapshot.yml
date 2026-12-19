@@ -47,7 +47,10 @@ jobs:
           INVEST_EMAIL: ${{ secrets.INVEST_EMAIL }}
           PORTFOLIO_JSON: ${{ secrets.PORTFOLIO_JSON }}
           PORTFOLIO_ID: ${{ secrets.PORTFOLIO_ID }}
-        run: node refresh.mjs
+        run: |
+          set -o pipefail
+          mkdir -p .state
+          node refresh.mjs 2>&1 | tee .state/refresh.log
 
       - name: Email alert when refresh fails
         if: failure()
@@ -57,4 +60,12 @@ jobs:
           MAIL_FROM: ${{ secrets.MAIL_FROM }}
           REPORT_EMAIL: ${{ secrets.REPORT_EMAIL }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: node notify-refresh-failure.mjs
+        run: |
+          if [ -f .state/refresh.log ]; then
+            line=$(grep -m1 '^ERROR:' .state/refresh.log || true)
+            if [ -n "$line" ]; then
+              printf '%s\n' "${line#ERROR: }" > .state/refresh-error.txt
+              printf '::error::%s\n' "$line"
+            fi
+          fi
+          node notify-refresh-failure.mjs

@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const SNAPSHOT_FILE = path.join(ROOT, ".state", "portfolio.json");
+const ERROR_FILE = path.join(ROOT, ".state", "refresh-error.txt");
 
 const REPORT_EMAIL = process.env.REPORT_EMAIL || "girishshenoy232@gmail.com";
 const MAIL_FROM = process.env.MAIL_FROM || "Portfolio Agent <onboarding@resend.dev>";
@@ -45,12 +46,23 @@ async function snapshotLine() {
   return "No saved snapshot was found in the cache. The reports use the PORTFOLIO_JSON secret instead, if it is set.";
 }
 
+async function errorLine() {
+  try {
+    const raw = await readFile(ERROR_FILE, "utf8");
+    return raw.trim().slice(0, 1000);
+  } catch {
+    return "";
+  }
+}
+
 async function main() {
   const snapshot = await snapshotLine();
+  const errorText = await errorLine();
   const subject = "Portfolio snapshot refresh failed";
   const html = `<div style="font-family:Arial,sans-serif;line-height:1.5;">
 <h2>Portfolio snapshot refresh failed</h2>
 <p>The automatic Investopedia snapshot refresh did not finish on its scheduled run.</p>
+${errorText ? `<p><b>Error:</b> ${esc(errorText)}</p>` : ""}
 <p>${esc(snapshot)}</p>
 <p>Daily reports and fast alerts will keep using that saved snapshot. Account value is still live, but share counts, cash, buy prices and option details can be old. They also show a snapshot age warning.</p>
 ${RUN_URL ? `<p>See the failed run log: <a href="${esc(RUN_URL)}">${esc(RUN_URL)}</a></p>` : ""}
@@ -60,6 +72,7 @@ ${RUN_URL ? `<p>See the failed run log: <a href="${esc(RUN_URL)}">${esc(RUN_URL)
 
   if (DRY_RUN) {
     console.log(`Would email ${REPORT_EMAIL}: ${subject}`);
+    if (errorText) console.log(`Error: ${errorText}`);
     console.log(snapshot);
     return;
   }
