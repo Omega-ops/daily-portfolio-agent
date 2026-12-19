@@ -1,0 +1,50 @@
+name: Refresh portfolio snapshot
+
+on:
+  schedule:
+    - cron: "0 8 * * *" # 08:00 UTC daily, before the morning report
+  workflow_dispatch: {} # lets you run it by hand from the Actions tab
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portfolio-snapshot-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the agent
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Restore private snapshot cache
+        uses: actions/cache@v4
+        with:
+          path: .state/portfolio.json
+          key: portfolio-snapshot-${{ github.run_id }}
+          restore-keys: |
+            portfolio-snapshot-
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Refresh snapshot from Investopedia
+        env:
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          INVEST_EMAIL: ${{ secrets.INVEST_EMAIL }}
+          PORTFOLIO_JSON: ${{ secrets.PORTFOLIO_JSON }}
+          PORTFOLIO_ID: ${{ secrets.PORTFOLIO_ID }}
+        run: node refresh.mjs

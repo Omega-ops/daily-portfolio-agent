@@ -30,6 +30,14 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Restore private holdings snapshot cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .state/portfolio.json
+          key: portfolio-snapshot-${{ github.run_id }}
+          restore-keys: |
+            portfolio-snapshot-
+
       - name: Restore alert dedupe cache
         uses: actions/cache@v4
         with:
@@ -38,12 +46,21 @@ jobs:
           restore-keys: |
             portfolio-alerts-
 
+      - name: Prepare private holdings snapshot
+        env:
+          PORTFOLIO_JSON: ${{ secrets.PORTFOLIO_JSON }}
+        run: |
+          if [ -s .state/portfolio.json ]; then
+            cp .state/portfolio.json portfolio.json
+          elif [ -n "$PORTFOLIO_JSON" ]; then
+            printf '%s' "$PORTFOLIO_JSON" > portfolio.json
+          fi
+
       - name: Check stop-loss and big-move alerts
         env:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           MAIL_FROM: ${{ secrets.MAIL_FROM }}
           REPORT_EMAIL: ${{ secrets.REPORT_EMAIL }}
-          PORTFOLIO_JSON: ${{ secrets.PORTFOLIO_JSON }}
           FORCE_ALERT: ${{ inputs.force && '1' || '' }}
           ALERT_ONLY: "1"
         run: node agent.mjs
