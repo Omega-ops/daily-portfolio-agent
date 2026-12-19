@@ -45,11 +45,14 @@ The daily report and fast alert workflows restore that cache and use it first. T
 
 To change a stop-loss level, update the value in the `PORTFOLIO_JSON` secret. The next refresh copies the new level into the cached snapshot.
 
+If the refresh fails, the last cached snapshot is kept and the workflow sends you an alert email with the subject "Portfolio snapshot refresh failed". The email shows the age of the old snapshot and a link to the failed run log. It uses the same `RESEND_API_KEY`, `MAIL_FROM` and `REPORT_EMAIL` settings as the reports. If `RESEND_API_KEY` is missing, no alert email is sent.
+
 ## Files
 
 - `agent.mjs` - the entry script. Reads data, sends email and builds the report.
 - `refresh.mjs` - signs in to Investopedia, reads the portfolio and updates the private snapshot.
 - `refresh-lib.mjs` - pure helpers for the snapshot refresh (no network calls).
+- `notify-refresh-failure.mjs` - sends the alert email when the snapshot refresh fails.
 - `lib.mjs` - shared rules and helpers (no network calls). Tests use this file.
 - `test/lib.test.mjs` - offline tests for alerts, options, shorts, news matching and history.
 - `test/refresh.test.mjs` - offline tests for verification code parsing and snapshot building.
@@ -206,7 +209,7 @@ If GitHub removes the cache, history starts again from the next run.
 
 ## Limits
 
-- The snapshot refresh needs a valid Gmail app password and an Investopedia code email. If refresh fails, the last cached snapshot is kept and the report warns that the snapshot is old.
+- The snapshot refresh needs a valid Gmail app password and an Investopedia code email. If refresh fails, the last cached snapshot is kept, the workflow sends an alert email, and the report warns that the snapshot is old.
 - The refresh workflow uses automated browser sign-in. If Investopedia changes its login page or blocks the automated browser, the refresh fails and the cached snapshot stays in place until it is fixed.
 - Earnings dates can be estimates or missing for new listings.
 - Option pricing can be from the snapshot when no live option quote is found.

@@ -48,3 +48,13 @@ jobs:
           PORTFOLIO_JSON: ${{ secrets.PORTFOLIO_JSON }}
           PORTFOLIO_ID: ${{ secrets.PORTFOLIO_ID }}
         run: node refresh.mjs
+
+      - name: Email alert when refresh fails
+        if: failure()
+        continue-on-error: true
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          REPORT_EMAIL: ${{ secrets.REPORT_EMAIL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node notify-refresh-failure.mjs
