@@ -3,6 +3,7 @@ name: Refresh portfolio snapshot
 on:
   schedule:
     - cron: "0 8 * * *" # 08:00 UTC daily, before the morning report
+    - cron: "0 11 * * *" # 11:00 UTC retry, only if the morning snapshot is still old
   workflow_dispatch: {} # lets you run it by hand from the Actions tab
 
 permissions:
@@ -34,13 +35,32 @@ jobs:
           restore-keys: |
             portfolio-snapshot-
 
+      - name: Check if the 11:00 UTC retry is needed
+        id: need
+        run: |
+          skip=0
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" = "0 11 * * *" ]; then
+            if [ -s .state/portfolio.json ]; then
+              age=$(node -e "const p=require('./.state/portfolio.json');const t=Date.parse(p.fetchedAt||'');console.log(Number.isFinite(t)?Math.round((Date.now()-t)/60000):-1)")
+              echo "Saved snapshot age: $age minute(s)."
+              if [ "$age" -ge 0 ] && [ "$age" -lt 210 ]; then
+                echo "Snapshot is fresh. Skipping the retry."
+                skip=1
+              fi
+            fi
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
       - name: Install dependencies
+        if: steps.need.outputs.skip != '1'
         run: npm ci
 
       - name: Install Chromium
+        if: steps.need.outputs.skip != '1'
         run: npx playwright install --with-deps chromium
 
       - name: Refresh snapshot from Investopedia
+        if: steps.need.outputs.skip != '1'
         env:
           GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
@@ -53,7 +73,7 @@ jobs:
           xvfb-run -a node refresh.mjs 2>&1 | tee .state/refresh.log
 
       - name: Email alert when refresh fails
-        if: failure()
+        if: failure() && steps.need.outputs.skip != '1'
         continue-on-error: true
         env:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}

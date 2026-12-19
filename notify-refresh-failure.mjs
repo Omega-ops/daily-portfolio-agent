@@ -66,7 +66,7 @@ ${errorText ? `<p><b>Error:</b> ${esc(errorText)}</p>` : ""}
 <p>${esc(snapshot)}</p>
 <p>Daily reports and fast alerts will keep using that saved snapshot. Account value is still live, but share counts, cash, buy prices and option details can be old. They also show a snapshot age warning.</p>
 ${RUN_URL ? `<p>See the failed run log: <a href="${esc(RUN_URL)}">${esc(RUN_URL)}</a></p>` : ""}
-<p>Next scheduled refresh: 08:00 UTC tomorrow. You can also run "Refresh portfolio snapshot" by hand from the Actions tab.</p>
+<p>Next try: 11:00 UTC today, if this was the 08:00 UTC run. If this was the 11:00 UTC retry, the next try is 08:00 UTC tomorrow. You can also run "Refresh portfolio snapshot" by hand from the Actions tab.</p>
 <p>This is an automated message. Not financial advice.</p>
 </div>`;
 

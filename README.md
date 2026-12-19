@@ -37,7 +37,7 @@ It does not send duplicate emails for the same symbol and alert kind on the same
 
 ## Automatic snapshot refresh
 
-A third workflow runs at **08:00 UTC** every day, before the morning report. You can also run it by hand from the Actions tab.
+A third workflow runs at **08:00 UTC** every day, before the morning report. If that run fails, it runs again at **11:00 UTC** with the same steps. The 11:00 UTC retry is skipped when the cache already has a snapshot from the last 3.5 hours, so a successful morning run does not run twice. You can also run it by hand from the Actions tab.
 
 It signs in to the Investopedia Stock Simulator with a one-time code sent to your Gmail address, reads the live portfolio through the simulator API, and writes the private snapshot to a GitHub Actions cache (`.state/portfolio.json`).
 
@@ -45,7 +45,7 @@ The daily report and fast alert workflows restore that cache and use it first. T
 
 To change a stop-loss level, update the value in the `PORTFOLIO_JSON` secret. The next refresh copies the new level into the cached snapshot.
 
-If the refresh fails, the last cached snapshot is kept and the workflow sends you an alert email with the subject "Portfolio snapshot refresh failed". The email shows the age of the old snapshot and a link to the failed run log. It uses the same `RESEND_API_KEY`, `MAIL_FROM` and `REPORT_EMAIL` settings as the reports. If `RESEND_API_KEY` is missing, no alert email is sent.
+If the refresh fails, the last cached snapshot is kept, the workflow sends you an alert email with the subject "Portfolio snapshot refresh failed", and a retry is scheduled for 11:00 UTC. The email shows the age of the old snapshot and a link to the failed run log. It uses the same `RESEND_API_KEY`, `MAIL_FROM` and `REPORT_EMAIL` settings as the reports. If `RESEND_API_KEY` is missing, no alert email is sent.
 
 ## Files
 
