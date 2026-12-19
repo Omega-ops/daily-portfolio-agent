@@ -278,7 +278,27 @@ async function signIn(page) {
   if (!needsEmail) {
     const emailButton = page.getByText("CONTINUE WITH EMAIL", { exact: false }).filter({ visible: true }).first();
     await emailButton.click({ timeout: 20000 });
-    await page.waitForSelector("#username", { state: "visible", timeout: 30000 });
+    try {
+      await page.waitForSelector("#username", { state: "visible", timeout: 30000 });
+    } catch {
+      const controls = await page
+        .locator("input, button, a")
+        .evaluateAll((els) =>
+          els
+            .filter((e) => {
+              const r = e.getBoundingClientRect();
+              const s = getComputedStyle(e);
+              return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none";
+            })
+            .slice(0, 15)
+            .map((e) => `${e.tagName}#${e.id}.${String(e.className).slice(0, 40)}[${e.type || ""}] "${(e.innerText || e.value || e.placeholder || "").trim().replace(/\s+/g, " ").slice(0, 40)}"`)
+        )
+        .catch(() => []);
+      const text = await bodyText(page);
+      throw new Error(
+        `The email sign-in field did not show. URL: ${page.url()}. Text: ${text.slice(0, 300)}. Controls: ${controls.join(" | ")}`
+      );
+    }
   }
 
   await page.locator("#username").fill(INVEST_EMAIL);
