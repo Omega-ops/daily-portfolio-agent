@@ -67,7 +67,6 @@ const STOCK_QUERY = `query StockHoldings($portfolioId: String!, $holdingType: Ho
             quantity
             purchasePrice
             marketValue
-            lastPrice
             totalGainDollar
             totalGainPercent
             stock {
