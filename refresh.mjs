@@ -400,80 +400,71 @@ async function submitCode(page) {
 }
 
 async function waitForPortfolioPage(page) {
-  await waitFor(
-    page,
-    async () => {
-      const url = page.url();
-      if (!url.startsWith("https://www.investopedia.com/simulator")) return false;
-      if (url.includes("/api/auth")) return false;
-      if (url.includes("auth.investopedia.com")) return false;
-      const text = await bodyText(page);
-      if (/ACCOUNT VALUE/i.test(text)) return true;
-      // The simulator page can load before its data fills in.
-      return /PORTFOLIO|HOLDINGS|No Portfolio Information/i.test(text);
-    },
-    90000,
-    "the Investopedia portfolio page after sign-in"
-  );
-}
-
-async function getAccessToken(page) {
-  const result = await page.evaluate(async () => {
-    const tokenRes = await fetch("/simulator/api/auth/token", {
-      method: "POST",
-      credentials: "same-origin",
-    });
-    if (!tokenRes.ok) {
-      return { error: `auth token HTTP ${tokenRes.status}` };
+  const started = Date.now();
+  let reloaded = false;
+  let detail = "";
+  while (Date.now() - started < 120000) {
+    const url = page.url();
+    const onSimulator = url.startsWith("https://www.investopedia.com/simulator") && !url.includes("/api/auth");
+    if (onSimulator) {
+      const text = await bodyText(page).catch(() => "");
+      if (/ACCOUNT VALUE/i.test(text)) return;
+      detail = ` URL: ${url}. Page text: ${text.slice(0, 300)}`;
+      if (!reloaded && Date.now() - started > 15000) {
+        reloaded = true;
+        console.log("Reloading the portfolio page to finish loading.");
+        await page.reload({ waitUntil: "domcontentloaded", timeout: 60000 }).catch(() => {});
+        await page.waitForTimeout(2000);
+        continue;
+      }
     }
-    let tokens;
-    try {
-      tokens = await tokenRes.json();
-    } catch {
-      return { error: "auth token response was not JSON" };
-    }
-    const accessToken = tokens.accessToken || tokens.access_token || tokens.token;
-    if (!accessToken) return { error: "auth token response had no access token" };
-    return { accessToken };
-  });
-  if (result.error) throw new Error(`Investopedia request failed: ${result.error}`);
-  return result.accessToken;
+    await page.waitForTimeout(1000);
+  }
+  throw new Error(`Timed out waiting for the Investopedia portfolio page after sign-in.${detail}`);
 }
 
 async function graphqlOnce(page, query, variables = {}) {
-  const accessToken = await getAccessToken(page);
-  const cookies = await page.context().cookies("https://www.investopedia.com").catch(() => []);
-  const cookieHeader = cookies.map((c) => `${c.name}=${c.value}`).join("; ");
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 30000);
-  let res;
-  let text;
-  try {
-    res = await fetch("https://api.investopedia.com/simulator/graphql", {
-      method: "POST",
-      signal: ctrl.signal,
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${accessToken}`,
-        origin: "https://www.investopedia.com",
-        referer: "https://www.investopedia.com/simulator/portfolio",
-        ...(cookieHeader ? { cookie: cookieHeader } : {}),
-      },
-      body: JSON.stringify({ query, variables }),
-    });
-    text = await res.text();
-  } finally {
-    clearTimeout(timer);
-  }
+  const result = await page.evaluate(
+    async ({ query, variables }) => {
+      const tokenRes = await fetch("/simulator/api/auth/token", {
+        method: "POST",
+        credentials: "same-origin",
+      });
+      if (!tokenRes.ok) {
+        return { error: `auth token HTTP ${tokenRes.status}` };
+      }
+      let tokens;
+      try {
+        tokens = await tokenRes.json();
+      } catch {
+        return { error: "auth token response was not JSON" };
+      }
+      const accessToken = tokens.accessToken || tokens.access_token || tokens.token;
+      if (!accessToken) return { error: "auth token response had no access token" };
 
-  let json;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    throw new Error(`Investopedia GraphQL HTTP ${res.status}: ${text.slice(0, 200)}`);
-  }
-  if (res.status !== 200) throw new Error(`Investopedia GraphQL returned HTTP ${res.status}.`);
-  return json;
+      const res = await fetch("https://api.investopedia.com/simulator/graphql", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ query, variables }),
+      });
+      const text = await res.text();
+      let json;
+      try {
+        json = JSON.parse(text);
+      } catch {
+        return { status: res.status, error: `GraphQL HTTP ${res.status}: ${text.slice(0, 200)}` };
+      }
+      return { status: res.status, json };
+    },
+    { query, variables }
+  );
+
+  if (result.error) throw new Error(`Investopedia request failed: ${result.error}`);
+  if (result.status !== 200) throw new Error(`Investopedia GraphQL returned HTTP ${result.status}.`);
+  return result.json;
 }
 
 async function graphql(page, query, variables = {}) {
