@@ -1,0 +1,44 @@
+name: Daily portfolio report
+
+on:
+  schedule:
+    - cron: "0 13 * * *" # 13:00 UTC = morning in New York (pre-open)
+    - cron: "30 21 * * *" # 21:30 UTC = after the US market closes
+  workflow_dispatch: {} # lets you run it by hand from the Actions tab
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-portfolio-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the agent
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Restore account history cache
+        uses: actions/cache@v4
+        with:
+          path: .state/history.json
+          key: portfolio-history-${{ github.run_id }}
+          restore-keys: |
+            portfolio-history-
+
+      - name: Run the daily portfolio agent
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          REPORT_EMAIL: ${{ secrets.REPORT_EMAIL }}
+          PORTFOLIO_JSON: ${{ secrets.PORTFOLIO_JSON }}
+          REPORT_LABEL: ${{ github.event.schedule == '30 21 * * *' && 'After close' || '' }}
+        run: node agent.mjs

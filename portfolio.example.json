@@ -1,0 +1,19 @@
+{
+  "source": "Investopedia Stock Simulator",
+  "portfolioId": "0000000",
+  "fetchedAt": "2026-12-19T04:12:07Z",
+  "cash": 1000.0,
+  "holdings": [
+    {
+      "symbol": "AAPL",
+      "name": "Apple Inc.",
+      "type": "Stock",
+      "quantity": 10,
+      "purchasePrice": 180.0,
+      "lastPrice": 190.0,
+      "stopLoss": 171.0
+    }
+  ],
+  "options": [],
+  "shorts": []
+}

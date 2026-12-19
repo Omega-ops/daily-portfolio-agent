@@ -1,0 +1,49 @@
+name: Fast portfolio alerts
+
+on:
+  schedule:
+    - cron: "*/30 13-21 * * 1-5" # every 30 minutes around US market hours, weekdays
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Run even when the US market is closed
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portfolio-fast-alerts
+  cancel-in-progress: false
+
+jobs:
+  alerts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the agent
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Restore alert dedupe cache
+        uses: actions/cache@v4
+        with:
+          path: .state/alerts.json
+          key: portfolio-alerts-${{ github.run_id }}
+          restore-keys: |
+            portfolio-alerts-
+
+      - name: Check stop-loss and big-move alerts
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          REPORT_EMAIL: ${{ secrets.REPORT_EMAIL }}
+          PORTFOLIO_JSON: ${{ secrets.PORTFOLIO_JSON }}
+          FORCE_ALERT: ${{ inputs.force && '1' || '' }}
+          ALERT_ONLY: "1"
+        run: node agent.mjs
