@@ -62,10 +62,9 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           if [ -f .state/refresh.log ]; then
-            line=$(grep -m1 '^ERROR:' .state/refresh.log || true)
-            if [ -n "$line" ]; then
-              printf '%s\n' "${line#ERROR: }" > .state/refresh-error.txt
-              printf '::error::%s\n' "$line"
+            grep -A 15 -m1 '^ERROR:' .state/refresh.log | sed 's/^ERROR: //' > .state/refresh-error.txt || true
+            if [ -s .state/refresh-error.txt ]; then
+              printf '::error::%s\n' "$(tr '\n' ' ' < .state/refresh-error.txt)"
             fi
           fi
           node notify-refresh-failure.mjs
