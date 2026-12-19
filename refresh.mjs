@@ -417,48 +417,63 @@ async function waitForPortfolioPage(page) {
   );
 }
 
-async function graphqlOnce(page, query, variables = {}) {
-  const result = await page.evaluate(
-    async ({ query, variables }) => {
-      const tokenRes = await fetch("/simulator/api/auth/token", {
-        method: "POST",
-        credentials: "same-origin",
-      });
-      if (!tokenRes.ok) {
-        return { error: `auth token HTTP ${tokenRes.status}` };
-      }
-      let tokens;
-      try {
-        tokens = await tokenRes.json();
-      } catch {
-        return { error: "auth token response was not JSON" };
-      }
-      const accessToken = tokens.accessToken || tokens.access_token || tokens.token;
-      if (!accessToken) return { error: "auth token response had no access token" };
-
-      const res = await fetch("https://api.investopedia.com/simulator/graphql", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ query, variables }),
-      });
-      const text = await res.text();
-      let json;
-      try {
-        json = JSON.parse(text);
-      } catch {
-        return { status: res.status, error: `GraphQL HTTP ${res.status}: ${text.slice(0, 200)}` };
-      }
-      return { status: res.status, json };
-    },
-    { query, variables }
-  );
-
+async function getAccessToken(page) {
+  const result = await page.evaluate(async () => {
+    const tokenRes = await fetch("/simulator/api/auth/token", {
+      method: "POST",
+      credentials: "same-origin",
+    });
+    if (!tokenRes.ok) {
+      return { error: `auth token HTTP ${tokenRes.status}` };
+    }
+    let tokens;
+    try {
+      tokens = await tokenRes.json();
+    } catch {
+      return { error: "auth token response was not JSON" };
+    }
+    const accessToken = tokens.accessToken || tokens.access_token || tokens.token;
+    if (!accessToken) return { error: "auth token response had no access token" };
+    return { accessToken };
+  });
   if (result.error) throw new Error(`Investopedia request failed: ${result.error}`);
-  if (result.status !== 200) throw new Error(`Investopedia GraphQL returned HTTP ${result.status}.`);
-  return result.json;
+  return result.accessToken;
+}
+
+async function graphqlOnce(page, query, variables = {}) {
+  const accessToken = await getAccessToken(page);
+  const cookies = await page.context().cookies("https://www.investopedia.com").catch(() => []);
+  const cookieHeader = cookies.map((c) => `${c.name}=${c.value}`).join("; ");
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 30000);
+  let res;
+  let text;
+  try {
+    res = await fetch("https://api.investopedia.com/simulator/graphql", {
+      method: "POST",
+      signal: ctrl.signal,
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${accessToken}`,
+        origin: "https://www.investopedia.com",
+        referer: "https://www.investopedia.com/simulator/portfolio",
+        ...(cookieHeader ? { cookie: cookieHeader } : {}),
+      },
+      body: JSON.stringify({ query, variables }),
+    });
+    text = await res.text();
+  } finally {
+    clearTimeout(timer);
+  }
+
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new Error(`Investopedia GraphQL HTTP ${res.status}: ${text.slice(0, 200)}`);
+  }
+  if (res.status !== 200) throw new Error(`Investopedia GraphQL returned HTTP ${res.status}.`);
+  return json;
 }
 
 async function graphql(page, query, variables = {}) {
@@ -469,7 +484,7 @@ async function graphql(page, query, variables = {}) {
     } catch (err) {
       lastErr = err;
       const message = String(err?.message || err);
-      if (!/Failed to fetch|NetworkError|HTTP 5\d\d/i.test(message) || attempt === 3) throw err;
+      if (!/Failed to fetch|NetworkError|HTTP 5\d\d|fetch failed/i.test(message) || attempt === 3) throw err;
       console.warn(`Investopedia request failed (attempt ${attempt}). Retrying.`);
       await sleep(3000 * attempt);
     }
