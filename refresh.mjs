@@ -225,7 +225,14 @@ async function waitFor(page, predicate, timeoutMs, label) {
     }
     await page.waitForTimeout(1000);
   }
-  throw new Error(`Timed out waiting for ${label}.`);
+  let detail = "";
+  try {
+    const text = (await page.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 300);
+    detail = ` URL: ${page.url()}. Page text: ${text || "(empty)"}`;
+  } catch {
+    // Ignore page read errors while reporting the timeout.
+  }
+  throw new Error(`Timed out waiting for ${label}.${detail}`);
 }
 
 async function bodyText(page) {
