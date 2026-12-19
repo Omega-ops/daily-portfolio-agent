@@ -247,16 +247,12 @@ async function signIn(page) {
   });
 
   // Wait past any challenge or redirect to the Keycloak page.
-  let needsEmail = false;
   await waitFor(
     page,
     async () => {
       const url = page.url();
       if (url.includes("auth.investopedia.com")) {
-        if (await page.locator("#username").isVisible().catch(() => false)) {
-          needsEmail = true;
-          return true;
-        }
+        if (await page.locator("#username").isVisible().catch(() => false)) return true;
         const btn = page.getByText("CONTINUE WITH EMAIL", { exact: false }).filter({ visible: true }).first();
         if (await btn.count()) return true;
       }
@@ -270,33 +266,23 @@ async function signIn(page) {
     "the Investopedia login page"
   );
 
-  // If the page is already signed in, skip the email step.
-  if (!needsEmail && !page.url().includes("auth.investopedia.com")) {
+  // If the portfolio is already open, there is nothing to sign in to.
+  if (
+    page.url().startsWith("https://www.investopedia.com/simulator") &&
+    /ACCOUNT VALUE/i.test(await bodyText(page).catch(() => ""))
+  ) {
     return;
   }
 
-  if (!needsEmail) {
+  // Some screens hide the email field until the email button is clicked.
+  if (!(await page.locator("#username").isVisible().catch(() => false))) {
     const emailButton = page.getByText("CONTINUE WITH EMAIL", { exact: false }).filter({ visible: true }).first();
     await emailButton.click({ timeout: 20000 });
     try {
       await page.waitForSelector("#username", { state: "visible", timeout: 30000 });
     } catch {
-      const controls = await page
-        .locator("input, button, a")
-        .evaluateAll((els) =>
-          els
-            .filter((e) => {
-              const r = e.getBoundingClientRect();
-              const s = getComputedStyle(e);
-              return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none";
-            })
-            .slice(0, 15)
-            .map((e) => `${e.tagName}#${e.id}.${String(e.className).slice(0, 40)}[${e.type || ""}] "${(e.innerText || e.value || e.placeholder || "").trim().replace(/\s+/g, " ").slice(0, 40)}"`)
-        )
-        .catch(() => []);
-      const text = await bodyText(page);
       throw new Error(
-        `The email sign-in field did not show. URL: ${page.url()}. Text: ${text.slice(0, 300)}. Controls: ${controls.join(" | ")}`
+        `The email sign-in field did not show. URL: ${page.url()}. Page text: ${(await bodyText(page)).slice(0, 300)}`
       );
     }
   }
@@ -475,7 +461,7 @@ async function graphql(page, query, variables = {}) {
     } catch (err) {
       lastErr = err;
       const message = String(err?.message || err);
-      if (!/Failed to fetch|NetworkError|HTTP 5\d\d|fetch failed/i.test(message) || attempt === 3) throw err;
+      if (!/Failed to fetch|NetworkError|HTTP 5\d\d/i.test(message) || attempt === 3) throw err;
       console.warn(`Investopedia request failed (attempt ${attempt}). Retrying.`);
       await sleep(3000 * attempt);
     }
