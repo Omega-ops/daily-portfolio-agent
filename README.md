@@ -67,7 +67,7 @@ Both workflows read `PORTFOLIO_JSON` first. If it is missing, the run stops with
 
 To work on your computer, copy `portfolio.example.json` to `portfolio.json` and fill in your data. `portfolio.json` is in `.gitignore` and is not committed.
 
-Old commits still contain the earlier public snapshot. Removing that old copy needs a separate history rewrite or a new repository. Do not do that unless you understand the impact.
+This repository history has no public holdings snapshot. Keep `portfolio.json` private and never commit it.
 
 ### 3. Test
 
