@@ -389,16 +389,12 @@ async function waitForPortfolioPage(page) {
       if (url.includes("auth.investopedia.com")) return false;
       const text = await bodyText(page);
       if (/ACCOUNT VALUE/i.test(text)) return true;
-      return /invalid|expired|incorrect|try again/i.test(text) && /code/i.test(text);
+      // The simulator page can load before its data fills in.
+      return /PORTFOLIO|HOLDINGS|No Portfolio Information/i.test(text);
     },
     90000,
     "the Investopedia portfolio page after sign-in"
   );
-
-  const text = await bodyText(page);
-  if (!/ACCOUNT VALUE/i.test(text)) {
-    throw new Error(`Investopedia rejected the sign-in code: ${text.slice(0, 200)}`);
-  }
 }
 
 async function graphql(page, query, variables = {}) {
