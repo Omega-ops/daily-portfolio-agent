@@ -34,7 +34,7 @@ function optionKey(option) {
 // a stop-loss, that value should win over the copy in the cache.
 export function mergeStopLossSources(cacheSnapshot, secretSnapshot) {
   const base = cacheSnapshot || secretSnapshot || null;
-  if (!base || !secretSnapshot || cacheSnapshot === secretSnapshot) return base;
+  if (!base || !secretSnapshot) return base;
 
   const merged = {
     ...base,
