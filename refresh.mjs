@@ -503,7 +503,6 @@ async function main() {
   const headless = !process.env.DISPLAY;
   const browser = await chromium.launch({
     headless,
-    channel: "chromium",
     args: [
       "--no-sandbox",
       "--disable-dev-shm-usage",
