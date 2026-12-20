@@ -240,7 +240,6 @@ async function bodyText(page) {
 }
 
 async function signIn(page) {
-  console.log("Opening Investopedia sign-in.");
   await page.goto("https://www.investopedia.com/simulator/portfolio", {
     waitUntil: "domcontentloaded",
     timeout: 60000,
@@ -290,7 +289,6 @@ async function signIn(page) {
   await page.locator("#username").fill(INVEST_EMAIL);
   await page.locator("#kc-login").click();
 
-  console.log("Waiting for the sign-in code page.");
   await waitFor(
     page,
     async () => {
@@ -355,11 +353,9 @@ async function getVerificationCode(sinceMs, timeoutMs = 150000) {
 }
 
 async function submitCode(page) {
-  console.log("Waiting for the Investopedia verification email.");
   const requestedAt = Date.now();
   const code = await getVerificationCode(requestedAt);
 
-  console.log("Entering the verification code.");
   for (let i = 0; i < 5; i++) {
     await page.locator(`#code${i}`).fill(code[i]);
   }
@@ -398,7 +394,6 @@ async function waitForPortfolioPage(page) {
       detail = ` URL: ${url}. Page text: ${text.slice(0, 300)}`;
       if (!reloaded && Date.now() - started > 15000) {
         reloaded = true;
-        console.log("Reloading the portfolio page to finish loading.");
         await page.goto("https://www.investopedia.com/simulator/portfolio", { waitUntil: "domcontentloaded", timeout: 60000 }).catch(() => {});
         await page.waitForTimeout(2000);
         continue;
@@ -499,7 +494,6 @@ async function main() {
   const secretPrevious = await tryReadInlineSnapshot();
   const previous = mergeStopLossSources(cachePrevious, secretPrevious) || (await tryReadSnapshot(LOCAL_FILE));
 
-  console.log("Opening a browser.");
   const headless = !process.env.DISPLAY;
   const browser = await chromium.launch({
     headless,
@@ -534,7 +528,6 @@ async function main() {
     // Let the portfolio app finish loading and storing its portfolio ID.
     await page.waitForTimeout(2500);
     const portfolioId = await resolvePortfolioId(page, previous);
-    console.log("Signed in. Reading the portfolio.");
 
     const summaryJson = await graphql(page, SUMMARY_QUERY, { portfolioId });
     const stockJson = await graphql(page, STOCK_QUERY, { portfolioId, holdingType: "STOCKS" });
