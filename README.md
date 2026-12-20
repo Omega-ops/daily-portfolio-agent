@@ -47,9 +47,11 @@ To change a stop-loss level, update the value in the `PORTFOLIO_JSON` secret. Th
 
 If the refresh fails, the last cached snapshot is kept, the workflow sends you an alert email with the subject "Portfolio snapshot refresh failed", and a retry is scheduled for 11:00 UTC. The email shows the age of the old snapshot and a link to the failed run log. It uses the same `RESEND_API_KEY`, `MAIL_FROM` and `REPORT_EMAIL` settings as the reports. If `RESEND_API_KEY` is missing, no alert email is sent.
 
-## Self-hosted refresh runner
+## Optional self-hosted refresh runner
 
-Investopedia can block requests from GitHub-hosted runners. If the refresh shows `HTTP 403` or `No Portfolio Information`, run it on a machine with a normal home or office IP.
+The default refresh workflow runs on GitHub-hosted Ubuntu runners. Investopedia can block requests from those runners. If the refresh shows `HTTP 403` or `No Portfolio Information`, you can run it on a machine with a normal home or office IP instead.
+
+To use the fallback, change `runs-on` in `.github/workflows/refresh-snapshot.yml` to `[self-hosted, linux, portfolio-refresh]`, commit the change, and run the workflow by hand or wait for the schedule.
 
 1. Pick a machine that stays on at 08:00 UTC and 11:00 UTC. A laptop is fine if it does not sleep.
 2. Open this repo on GitHub: Settings -> Actions -> Runners -> New self-hosted runner.
