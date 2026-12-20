@@ -53,7 +53,7 @@ Investopedia can block requests from GitHub-hosted runners. If the refresh shows
 
 1. Pick a machine that stays on at 08:00 UTC and 11:00 UTC. A laptop is fine if it does not sleep.
 2. Open this repo on GitHub: Settings -> Actions -> Runners -> New self-hosted runner.
-3. Follow the commands GitHub shows for your operating system. Add the label `portfolio-refresh` when you register the runner.
+3. Follow the commands GitHub shows for Linux. Add the labels `linux` and `portfolio-refresh` when you register the runner.
 4. Install Node.js 22 and Chromium on that machine:
    - `npm ci`
    - `npx playwright install chromium`

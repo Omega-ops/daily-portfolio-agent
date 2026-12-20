@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   refresh:
-    runs-on: [self-hosted, portfolio-refresh]
+    runs-on: [self-hosted, linux, portfolio-refresh]
     timeout-minutes: 15
     steps:
       - name: Check out the agent
