@@ -47,6 +47,23 @@ To change a stop-loss level, update the value in the `PORTFOLIO_JSON` secret. Th
 
 If the refresh fails, the last cached snapshot is kept, the workflow sends you an alert email with the subject "Portfolio snapshot refresh failed", and a retry is scheduled for 11:00 UTC. The email shows the age of the old snapshot and a link to the failed run log. It uses the same `RESEND_API_KEY`, `MAIL_FROM` and `REPORT_EMAIL` settings as the reports. If `RESEND_API_KEY` is missing, no alert email is sent.
 
+## Self-hosted refresh runner
+
+Investopedia can block requests from GitHub-hosted runners. If the refresh shows `HTTP 403` or `No Portfolio Information`, run it on a machine with a normal home or office IP.
+
+1. Pick a machine that stays on at 08:00 UTC and 11:00 UTC. A laptop is fine if it does not sleep.
+2. Open this repo on GitHub: Settings -> Actions -> Runners -> New self-hosted runner.
+3. Follow the commands GitHub shows for your operating system. Add the label `portfolio-refresh` when you register the runner.
+4. Install Node.js 22 and Chromium on that machine:
+   - `npm ci`
+   - `npx playwright install chromium`
+   - On Linux, install the Chromium system libraries too if Playwright asks for them.
+5. Keep the runner process running. GitHub shows the start command; on Linux it is `./run.sh`.
+6. Run "Refresh portfolio snapshot" by hand from the Actions tab. The log should end with `Snapshot refreshed`.
+7. Leave the runner on. The 08:00 UTC and 11:00 UTC schedules then use it.
+
+The same repository secrets are used. Nothing else changes. If the machine is off at schedule time, that run is skipped and the last cached snapshot stays in use.
+
 ## Files
 
 - `agent.mjs` - the entry script. Reads data, sends email and builds the report.

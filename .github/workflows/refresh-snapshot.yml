@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   refresh:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, portfolio-refresh]
     timeout-minutes: 15
     steps:
       - name: Check out the agent
@@ -57,7 +57,7 @@ jobs:
 
       - name: Install Chromium
         if: steps.need.outputs.skip != '1'
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
 
       - name: Refresh snapshot from Investopedia
         if: steps.need.outputs.skip != '1'
