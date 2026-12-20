@@ -49,22 +49,14 @@ If the refresh fails, the last cached snapshot is kept, the workflow sends you a
 
 ## Optional self-hosted refresh runner
 
-The default refresh workflow runs on GitHub-hosted Ubuntu runners. Investopedia can block requests from those runners. If the refresh shows `HTTP 403` or `No Portfolio Information`, you can run it on a machine with a normal home or office IP instead.
+The default refresh workflow runs on GitHub-hosted Ubuntu runners. Investopedia can block requests from those runners. If the refresh shows `HTTP 403` or `No Portfolio Information`, you can use a machine with a normal home or office IP.
 
-To use the fallback, change `runs-on` in `.github/workflows/refresh-snapshot.yml` to `[self-hosted, linux, portfolio-refresh]`, commit the change, and run the workflow by hand or wait for the schedule.
+1. Register a self-hosted runner for this repo with the labels `linux` and `portfolio-refresh`.
+2. Change `runs-on` in `.github/workflows/refresh-snapshot.yml` to `[self-hosted, linux, portfolio-refresh]`.
+3. Install Node.js 22 and Chromium: `npm ci` and `npx playwright install chromium`.
+4. Keep the runner running. The 08:00 UTC and 11:00 UTC schedules then use it.
 
-1. Pick a machine that stays on at 08:00 UTC and 11:00 UTC. A laptop is fine if it does not sleep.
-2. Open this repo on GitHub: Settings -> Actions -> Runners -> New self-hosted runner.
-3. Follow the commands GitHub shows for Linux. Add the labels `linux` and `portfolio-refresh` when you register the runner.
-4. Install Node.js 22 and Chromium on that machine:
-   - `npm ci`
-   - `npx playwright install chromium`
-   - On Linux, install the Chromium system libraries too if Playwright asks for them.
-5. Keep the runner process running. GitHub shows the start command; on Linux it is `./run.sh`.
-6. Run "Refresh portfolio snapshot" by hand from the Actions tab. The log should end with `Snapshot refreshed`.
-7. Leave the runner on. The 08:00 UTC and 11:00 UTC schedules then use it.
-
-The same repository secrets are used. Nothing else changes. If the machine is off at schedule time, that run is skipped and the last cached snapshot stays in use.
+The same repository secrets are used. If the machine is off at schedule time, that run is skipped and the last cached snapshot stays in use.
 
 ## Files
 
