@@ -3,7 +3,8 @@ name: Refresh portfolio snapshot
 on:
   schedule:
     - cron: "0 8 * * *" # 08:00 UTC daily, before the morning report
-    - cron: "0 11 * * *" # 11:00 UTC retry, only if the morning snapshot is still old
+    - cron: "0 11 * * *" # 11:00 UTC retry, only if the snapshot is still old
+    - cron: "0 12 * * *" # 12:00 UTC last retry, before the 13:00 UTC report
   workflow_dispatch: {} # lets you run it by hand from the Actions tab
 
 permissions:
@@ -35,19 +36,16 @@ jobs:
           restore-keys: |
             portfolio-snapshot-
 
-      - name: Check if the 11:00 UTC retry is needed
+      - name: Check if a later retry is needed
         id: need
+        env:
+          RUN_SCHEDULE: ${{ github.event.schedule }}
         run: |
-          skip=0
-          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" = "0 11 * * *" ]; then
-            if [ -s .state/portfolio.json ]; then
-              age=$(node -e "const p=require('./.state/portfolio.json');const t=Date.parse(p.fetchedAt||'');console.log(Number.isFinite(t)?Math.round((Date.now()-t)/60000):-1)")
-              echo "Saved snapshot age: $age minute(s)."
-              if [ "$age" -ge 0 ] && [ "$age" -lt 210 ]; then
-                echo "Snapshot is fresh. Skipping the retry."
-                skip=1
-              fi
-            fi
+          age=$(node --input-type=module -e "import { readFileSync } from 'node:fs'; let age=-1; try { const p=JSON.parse(readFileSync('.state/portfolio.json','utf8')); const t=Date.parse(p.fetchedAt||''); if (Number.isFinite(t)) age=Math.round((Date.now()-t)/60000); } catch {} console.log(age);")
+          echo "Saved snapshot age: $age minute(s)."
+          skip=$(SNAPSHOT_AGE="$age" node --input-type=module -e "import { shouldSkipRetry } from './refresh-lib.mjs'; console.log(shouldSkipRetry(process.env.RUN_SCHEDULE || '', Number(process.env.SNAPSHOT_AGE)) ? '1' : '0');")
+          if [ "$skip" = "1" ]; then
+            echo "Snapshot is fresh. Skipping this retry."
           fi
           echo "skip=$skip" >> "$GITHUB_OUTPUT"
 
@@ -80,6 +78,8 @@ jobs:
           MAIL_FROM: ${{ secrets.MAIL_FROM }}
           REPORT_EMAIL: ${{ secrets.REPORT_EMAIL }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_EVENT: ${{ github.event_name }}
+          RUN_SCHEDULE: ${{ github.event.schedule }}
         run: |
           if [ -f .state/refresh.log ]; then
             grep -A 15 -m1 '^ERROR:' .state/refresh.log | sed 's/^ERROR: //' > .state/refresh-error.txt || true

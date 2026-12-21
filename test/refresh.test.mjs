@@ -1,6 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildSnapshot, extractVerificationCode, mergeStopLossSources } from "../refresh-lib.mjs";
+import {
+  buildSnapshot,
+  describeRefreshError,
+  extractVerificationCode,
+  findVerificationCode,
+  mergeStopLossSources,
+  nextRefreshTry,
+  shouldSkipRetry,
+} from "../refresh-lib.mjs";
 
 test("extractVerificationCode reads the 5-digit code from the email subject or body", () => {
   assert.equal(
@@ -150,4 +158,62 @@ test("mergeStopLossSources lets PORTFOLIO_JSON stop-loss edits win over the cach
   assert.equal(merged.options[0].stopLoss, 1.5);
   assert.equal(merged.options[0].strike, 250);
   assert.equal(merged.shorts[0].stopLoss, 60);
+});
+
+test("findVerificationCode picks the newest valid Investopedia email", () => {
+  const now = Date.parse("2026-12-21T05:00:00Z");
+  const messages = [
+    { from: "other@example.com", receivedMs: now, subject: "12345 is your code", text: "" },
+    {
+      from: "Investopedia <no-reply@auth.investopedia.com>",
+      receivedMs: now - 300000,
+      subject: "11111 is your Investopedia verification code",
+      text: "",
+    },
+    {
+      from: "Investopedia <no-reply@auth.investopedia.com>",
+      receivedMs: now - 1000,
+      subject: "96910 is your Investopedia verification code",
+      text: "",
+    },
+  ];
+  assert.equal(findVerificationCode(messages, now), "96910");
+});
+
+test("findVerificationCode ignores old or unrelated messages", () => {
+  const now = Date.parse("2026-12-21T05:00:00Z");
+  const messages = [
+    {
+      from: "Investopedia <no-reply@auth.investopedia.com>",
+      receivedMs: now - 200000,
+      subject: "11111 is your code",
+      text: "",
+    },
+    { from: "no-reply@auth.investopedia.com", receivedMs: now, subject: "Portfolio update", text: "No code here" },
+  ];
+  assert.equal(findVerificationCode(messages, now), null);
+});
+
+test("shouldSkipRetry skips fresh snapshots only for retry schedules", () => {
+  assert.equal(shouldSkipRetry("0 11 * * *", 200), true);
+  assert.equal(shouldSkipRetry("0 11 * * *", 210), false);
+  assert.equal(shouldSkipRetry("0 12 * * *", 260), true);
+  assert.equal(shouldSkipRetry("0 12 * * *", 270), false);
+  assert.equal(shouldSkipRetry("0 8 * * *", 10), false);
+  assert.equal(shouldSkipRetry("", 10), false);
+  assert.equal(shouldSkipRetry("0 11 * * *", -1), false);
+});
+
+test("describeRefreshError and nextRefreshTry give useful failure text", () => {
+  const blocked = describeRefreshError("Investopedia request failed: GraphQL HTTP 403: No Portfolio Information");
+  assert.match(blocked.what, /blocked/i);
+  assert.match(blocked.next, /self-hosted/i);
+
+  const email = describeRefreshError("Timed out waiting for the Investopedia verification email.");
+  assert.match(email.what, /verification email/i);
+  assert.match(email.next, /Gmail/i);
+
+  assert.equal(nextRefreshTry("schedule", "0 8 * * *"), "Next try: 11:00 UTC today.");
+  assert.equal(nextRefreshTry("schedule", "0 11 * * *"), "Next try: 12:00 UTC today.");
+  assert.match(nextRefreshTry("workflow_dispatch", ""), /manual run/i);
 });

@@ -5,6 +5,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { describeRefreshError, nextRefreshTry } from "./refresh-lib.mjs";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const SNAPSHOT_FILE = path.join(ROOT, ".state", "portfolio.json");
@@ -13,6 +14,8 @@ const ERROR_FILE = path.join(ROOT, ".state", "refresh-error.txt");
 const REPORT_EMAIL = process.env.REPORT_EMAIL || "girishshenoy232@gmail.com";
 const MAIL_FROM = process.env.MAIL_FROM || "Portfolio Agent <onboarding@resend.dev>";
 const RUN_URL = process.env.RUN_URL || "";
+const RUN_EVENT = process.env.RUN_EVENT || "";
+const RUN_SCHEDULE = process.env.RUN_SCHEDULE || "";
 const DRY_RUN = Boolean(process.env.DRY_RUN);
 
 function esc(value) {
@@ -58,22 +61,28 @@ async function errorLine() {
 async function main() {
   const snapshot = await snapshotLine();
   const errorText = await errorLine();
+  const info = describeRefreshError(errorText);
   const subject = "Portfolio snapshot refresh failed";
   const html = `<div style="font-family:Arial,sans-serif;line-height:1.5;">
 <h2>Portfolio snapshot refresh failed</h2>
-<p>The automatic Investopedia snapshot refresh did not finish on its scheduled run.</p>
+<p>The automatic Investopedia snapshot refresh did not finish.</p>
+<p><b>What failed:</b> ${esc(info.what)}</p>
+<p><b>Next step:</b> ${esc(info.next)}</p>
 ${errorText ? `<p><b>Error:</b> ${esc(errorText)}</p>` : ""}
 <p>${esc(snapshot)}</p>
 <p>Daily reports and fast alerts will keep using that saved snapshot. Account value is still live, but share counts, cash, buy prices and option details can be old. They also show a snapshot age warning.</p>
 ${RUN_URL ? `<p>See the failed run log: <a href="${esc(RUN_URL)}">${esc(RUN_URL)}</a></p>` : ""}
-<p>Next try: 11:00 UTC today, if this was the 08:00 UTC run. If this was the 11:00 UTC retry, the next try is 08:00 UTC tomorrow. You can also run "Refresh portfolio snapshot" by hand from the Actions tab.</p>
+<p>${esc(nextRefreshTry(RUN_EVENT, RUN_SCHEDULE))} You can also run "Refresh portfolio snapshot" by hand from the Actions tab.</p>
 <p>This is an automated message. Not financial advice.</p>
 </div>`;
 
   if (DRY_RUN) {
     console.log(`Would email ${REPORT_EMAIL}: ${subject}`);
+    console.log(`What failed: ${info.what}`);
+    console.log(`Next step: ${info.next}`);
     if (errorText) console.log(`Error: ${errorText}`);
     console.log(snapshot);
+    console.log(nextRefreshTry(RUN_EVENT, RUN_SCHEDULE));
     return;
   }
 

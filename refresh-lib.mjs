@@ -23,6 +23,84 @@ export function extractVerificationCode({ subject = "", text = "" } = {}) {
   return null;
 }
 
+export function findVerificationCode(messages, sinceMs = 0) {
+  const minReceivedMs = Number.isFinite(sinceMs) && sinceMs > 0 ? sinceMs - 120000 : 0;
+  let best = null;
+  for (const message of messages || []) {
+    const from = String(message?.from || "").toLowerCase();
+    if (!from.includes("no-reply@auth.investopedia.com")) continue;
+    const receivedMs = Number(message?.receivedMs) || 0;
+    if (!receivedMs || receivedMs < minReceivedMs) continue;
+    const code = extractVerificationCode({
+      subject: message.subject || "",
+      text: message.text || "",
+    });
+    if (!code) continue;
+    if (!best || receivedMs > best.receivedMs) best = { code, receivedMs };
+  }
+  return best?.code || null;
+}
+
+export function shouldSkipRetry(schedule, ageMinutes) {
+  const limit = {
+    "0 11 * * *": 210,
+    "0 12 * * *": 270,
+  }[schedule];
+  if (!limit) return false;
+  return Number.isFinite(ageMinutes) && ageMinutes >= 0 && ageMinutes < limit;
+}
+
+export function describeRefreshError(errorText) {
+  const value = String(errorText || "");
+  if (/HTTP 403|No Portfolio Information/i.test(value)) {
+    return {
+      what: "Investopedia blocked the refresh request.",
+      next: 'Try the optional self-hosted runner. See the README section "Optional self-hosted refresh runner".',
+    };
+  }
+  if (/Gmail IMAP sign-in failed/i.test(value)) {
+    return {
+      what: "The script could not sign in to Gmail.",
+      next: "Check GMAIL_APP_PASSWORD and make sure IMAP is allowed for the Gmail account.",
+    };
+  }
+  if (/verification email/i.test(value)) {
+    return {
+      what: "The Investopedia verification email did not arrive.",
+      next: "Check Gmail for the code email, then run the refresh again by hand.",
+    };
+  }
+  if (/code page|email sign-in field|login page/i.test(value)) {
+    return {
+      what: "The Investopedia sign-in page did not load as expected.",
+      next: "Run the refresh again by hand. Investopedia may have changed its login page.",
+    };
+  }
+  if (/portfolio page after sign-in/i.test(value)) {
+    return {
+      what: "The Investopedia portfolio page did not open after sign-in.",
+      next: "Run the refresh again by hand. Investopedia may have blocked the runner.",
+    };
+  }
+  if (/GraphQL|portfolio error|holdings error|active games|summary was missing|no portfolio/i.test(value)) {
+    return {
+      what: "The script could not read the portfolio from Investopedia.",
+      next: "Run the refresh again by hand. Check the run log if it fails again.",
+    };
+  }
+  return {
+    what: "The snapshot refresh did not finish.",
+    next: "Open the failed run log, then run the refresh again by hand.",
+  };
+}
+
+export function nextRefreshTry(eventName, schedule) {
+  if (eventName === "workflow_dispatch") return "This was a manual run. The next scheduled try is 08:00 UTC tomorrow.";
+  if (schedule === "0 8 * * *") return "Next try: 11:00 UTC today.";
+  if (schedule === "0 11 * * *") return "Next try: 12:00 UTC today.";
+  return "Next try: 08:00 UTC tomorrow.";
+}
+
 function optionKey(option) {
   const underlying = String(option?.underlyingSymbol || option?.symbol || "").trim().toUpperCase();
   const type = String(option?.optionType || "").trim().toLowerCase();
