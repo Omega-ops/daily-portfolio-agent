@@ -45,7 +45,7 @@ The daily report and fast alert workflows restore that cache and use it first. T
 
 To change a stop-loss level, update the value in the `PORTFOLIO_JSON` secret. The next refresh copies the new level into the cached snapshot.
 
-If the refresh fails, the last cached snapshot is kept, the workflow sends you an alert email with the subject "Portfolio snapshot refresh failed", and a retry is scheduled for 11:00 UTC. The email shows the age of the old snapshot and a link to the failed run log. It uses the same `RESEND_API_KEY`, `MAIL_FROM` and `REPORT_EMAIL` settings as the reports. If `RESEND_API_KEY` is missing, no alert email is sent.
+If the 08:00 UTC refresh fails, the last cached snapshot is kept, the workflow sends you an alert email with the subject "Portfolio snapshot refresh failed", and a retry runs at 11:00 UTC. The email shows the age of the old snapshot and a link to the failed run log. It uses the same `RESEND_API_KEY`, `MAIL_FROM` and `REPORT_EMAIL` settings as the reports. If `RESEND_API_KEY` is missing, no alert email is sent.
 
 ## Optional self-hosted refresh runner
 
@@ -53,10 +53,10 @@ The default refresh workflow runs on GitHub-hosted Ubuntu runners. Investopedia 
 
 1. Register a self-hosted runner for this repo with the labels `linux` and `portfolio-refresh`.
 2. Change `runs-on` in `.github/workflows/refresh-snapshot.yml` to `[self-hosted, linux, portfolio-refresh]`.
-3. Install Node.js 22 and Chromium: `npm ci` and `npx playwright install chromium`.
+3. Install Node.js 22, `xvfb` and Chromium: `npm ci` and `npx playwright install --with-deps chromium`.
 4. Keep the runner running. The 08:00 UTC and 11:00 UTC schedules then use it.
 
-The same repository secrets are used. If the machine is off at schedule time, that run is skipped and the last cached snapshot stays in use.
+The same repository secrets are used. If the machine is off at schedule time, the run waits for it or fails. The last cached snapshot stays in use.
 
 ## Files
 
