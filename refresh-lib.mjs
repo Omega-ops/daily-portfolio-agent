@@ -4,6 +4,7 @@
 import { validatePortfolio } from "./lib.mjs";
 
 function num(value, fallback = NaN) {
+  if (value === null || value === undefined || value === "") return fallback;
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
 }
@@ -87,7 +88,7 @@ export function buildSnapshot({
     const purchasePrice = num(trade?.purchasePrice);
     const lastPrice = num(
       trade?.stock?.technical?.lastPrice,
-      num(trade?.lastPrice, quantity > 0 && trade?.marketValue !== undefined ? num(trade.marketValue) / quantity : purchasePrice)
+      num(trade?.lastPrice, quantity > 0 && trade?.marketValue != null ? num(trade.marketValue) / quantity : purchasePrice)
     );
     return {
       symbol,
