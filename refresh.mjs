@@ -22,8 +22,8 @@ const SNAPSHOT_FILE = path.join(STATE_DIR, "portfolio.json");
 const LOCAL_FILE = path.join(ROOT, "portfolio.json");
 const DEFAULT_EMAIL = "girishshenoy232@gmail.com";
 
-const GMAIL_ADDRESS = (process.env.GMAIL_ADDRESS || process.env.GMAIL_EMAIL || DEFAULT_EMAIL).trim();
-const INVEST_EMAIL = (process.env.INVESTOPEDIA_EMAIL || process.env.INVEST_EMAIL || GMAIL_ADDRESS).trim();
+const GMAIL_ADDRESS = (process.env.GMAIL_ADDRESS || DEFAULT_EMAIL).trim();
+const INVEST_EMAIL = (process.env.INVEST_EMAIL || GMAIL_ADDRESS).trim();
 const GMAIL_APP_PASSWORD = (process.env.GMAIL_APP_PASSWORD || "").replace(/\s+/g, "").trim();
 
 const SUMMARY_QUERY = `query PortfolioSummary($portfolioId: String!) {
@@ -170,7 +170,7 @@ async function tryReadSnapshot(file) {
     return validatePortfolio(JSON.parse(raw));
   } catch (err) {
     if (err.code === "ENOENT") return null;
-    console.warn(`Ignoring invalid local snapshot (${path.basename(file)}): ${err.message}`);
+    console.warn(`Ignoring invalid snapshot (${path.basename(file)}): ${err.message}`);
     return null;
   }
 }
@@ -225,14 +225,8 @@ async function waitFor(page, predicate, timeoutMs, label) {
     }
     await page.waitForTimeout(1000);
   }
-  let detail = "";
-  try {
-    const text = (await page.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 300);
-    detail = ` URL: ${page.url()}. Page text: ${text || "(empty)"}`;
-  } catch {
-    // Ignore page read errors while reporting the timeout.
-  }
-  throw new Error(`Timed out waiting for ${label}.${detail}`);
+  const text = (await bodyText(page)).slice(0, 300);
+  throw new Error(`Timed out waiting for ${label}. URL: ${page.url()}. Page text: ${text || "(empty)"}`);
 }
 
 async function bodyText(page) {
@@ -291,11 +285,7 @@ async function signIn(page) {
 
   await waitFor(
     page,
-    async () => {
-      if (await page.locator("#code0").count()) return true;
-      const text = await bodyText(page);
-      return /Check your email/i.test(text);
-    },
+    async () => (await page.locator("#code0").count()) > 0,
     60000,
     "the Investopedia code page"
   );
@@ -321,6 +311,7 @@ async function getVerificationCode(sinceMs, timeoutMs = 150000) {
   try {
     await client.mailboxOpen("INBOX");
     const deadline = Date.now() + timeoutMs;
+    let searchError = "";
     while (Date.now() < deadline) {
       let uids = [];
       try {
@@ -328,7 +319,9 @@ async function getVerificationCode(sinceMs, timeoutMs = 150000) {
           { since: new Date(sinceMs - 60000), from: "no-reply@auth.investopedia.com" },
           { uid: true }
         );
-      } catch {
+        searchError = "";
+      } catch (err) {
+        searchError = String(err?.message || err).slice(0, 200);
         uids = [];
       }
 
@@ -346,7 +339,9 @@ async function getVerificationCode(sinceMs, timeoutMs = 150000) {
       }
       await sleep(4000);
     }
-    throw new Error("Timed out waiting for the Investopedia verification email.");
+    throw new Error(
+      `Timed out waiting for the Investopedia verification email.${searchError ? ` IMAP search error: ${searchError}` : ""}`
+    );
   } finally {
     await client.logout().catch(() => {});
   }
@@ -384,14 +379,12 @@ async function submitCode(page) {
 async function waitForPortfolioPage(page) {
   const started = Date.now();
   let reloaded = false;
-  let detail = "";
   while (Date.now() - started < 120000) {
     const url = page.url();
     const onSimulator = url.startsWith("https://www.investopedia.com/simulator") && !url.includes("/api/auth");
     if (onSimulator) {
-      const text = await bodyText(page).catch(() => "");
+      const text = await bodyText(page);
       if (/ACCOUNT VALUE/i.test(text)) return;
-      detail = ` URL: ${url}. Page text: ${text.slice(0, 300)}`;
       if (!reloaded && Date.now() - started > 15000) {
         reloaded = true;
         await page.goto("https://www.investopedia.com/simulator/portfolio", { waitUntil: "domcontentloaded", timeout: 60000 }).catch(() => {});
@@ -401,7 +394,10 @@ async function waitForPortfolioPage(page) {
     }
     await page.waitForTimeout(1000);
   }
-  throw new Error(`Timed out waiting for the Investopedia portfolio page after sign-in.${detail}`);
+  const text = (await bodyText(page)).slice(0, 300);
+  throw new Error(
+    `Timed out waiting for the Investopedia portfolio page after sign-in. URL: ${page.url()}. Page text: ${text || "(empty)"}`
+  );
 }
 
 async function graphqlOnce(page, query, variables = {}) {
@@ -465,8 +461,9 @@ async function graphql(page, query, variables = {}) {
 }
 
 async function resolvePortfolioId(page, previous) {
+  const forcedId = String(process.env.PORTFOLIO_ID || "").trim();
+  if (forcedId) return forcedId;
   if (previous?.portfolioId) return String(previous.portfolioId);
-  if (process.env.PORTFOLIO_ID) return String(process.env.PORTFOLIO_ID).trim();
 
   const stored = await page.evaluate(() => localStorage.getItem("portfolioId")).catch(() => null);
   if (stored) return String(stored).trim();
@@ -486,7 +483,7 @@ async function resolvePortfolioId(page, previous) {
 async function main() {
   if (!GMAIL_APP_PASSWORD) {
     throw new Error(
-      "GMAIL_APP_PASSWORD repository secret is not set. Add a Google app password for the Gmail account that receives the Investopedia sign-in code."
+      "GMAIL_APP_PASSWORD is not set. Add a Google app password for the Gmail account that receives the Investopedia sign-in code."
     );
   }
 
