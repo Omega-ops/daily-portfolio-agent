@@ -37,15 +37,15 @@ It does not send duplicate emails for the same symbol and alert kind on the same
 
 ## Automatic snapshot refresh
 
-A third workflow runs at **08:00 UTC** every day, before the morning report. If that run fails, it runs again at **11:00 UTC** with the same steps. The 11:00 UTC retry is skipped when the cache already has a snapshot from the last 3.5 hours, so a successful morning run does not run twice. You can also run it by hand from the Actions tab.
+A third workflow runs at **08:00 UTC** every day, before the morning report. If that run fails, it runs again at **11:00 UTC**, then at **12:00 UTC** if it still fails. The retries are skipped when the cache already has a snapshot from the last 3.5 hours (11:00) or 4.5 hours (12:00), so a successful earlier run does not run twice. You can also run it by hand from the Actions tab.
 
-It signs in to the Investopedia Stock Simulator with a one-time code sent to your Gmail address, reads the live portfolio through the simulator API, and writes the private snapshot to a GitHub Actions cache (`.state/portfolio.json`).
+It signs in to the Investopedia Stock Simulator with a one-time code sent to your Gmail address, reads the live portfolio through the simulator API, and writes the private snapshot to a GitHub Actions cache (`.state/portfolio.json`). If the code email does not arrive, it starts sign-in again once before it fails.
 
 The daily report and fast alert workflows restore that cache and use it first. The `PORTFOLIO_JSON` secret is the fallback seed. Stop-loss levels are carried forward by matching each symbol (or option contract).
 
 To change a stop-loss level, update the value in the `PORTFOLIO_JSON` secret. The next refresh copies the new level into the cached snapshot.
 
-If the 08:00 UTC refresh fails, the last cached snapshot is kept, the workflow sends you an alert email with the subject "Portfolio snapshot refresh failed", and a retry runs at 11:00 UTC. The email shows the age of the old snapshot and a link to the failed run log. It uses the same `RESEND_API_KEY`, `MAIL_FROM` and `REPORT_EMAIL` settings as the reports. If `RESEND_API_KEY` is missing, no alert email is sent.
+If a refresh fails, the last cached snapshot is kept, the workflow sends you an alert email with the subject "Portfolio snapshot refresh failed", and a later retry runs if the snapshot is still old. The email says what failed, the next step, the age of the old snapshot and a link to the failed run log. It uses the same `RESEND_API_KEY`, `MAIL_FROM` and `REPORT_EMAIL` settings as the reports. If `RESEND_API_KEY` is missing, no alert email is sent.
 
 ## Optional self-hosted refresh runner
 
@@ -54,7 +54,7 @@ The default refresh workflow runs on GitHub-hosted Ubuntu runners. Investopedia 
 1. Register a self-hosted runner for this repo with the labels `linux` and `portfolio-refresh`.
 2. Change `runs-on` in `.github/workflows/refresh-snapshot.yml` to `[self-hosted, linux, portfolio-refresh]`.
 3. Install Node.js 22, `xvfb` and Chromium: `npm ci` and `npx playwright install --with-deps chromium`.
-4. Keep the runner running. The 08:00 UTC and 11:00 UTC schedules then use it.
+4. Keep the runner running. The 08:00 UTC, 11:00 UTC and 12:00 UTC schedules then use it.
 
 The same repository secrets are used. If the machine is off at schedule time, the run waits for it or fails. The last cached snapshot stays in use.
 

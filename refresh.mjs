@@ -14,7 +14,7 @@ import { readFile, writeFile, mkdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { validatePortfolio } from "./lib.mjs";
-import { buildSnapshot, extractVerificationCode, mergeStopLossSources } from "./refresh-lib.mjs";
+import { buildSnapshot, findVerificationCode, mergeStopLossSources } from "./refresh-lib.mjs";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const STATE_DIR = path.join(ROOT, ".state");
@@ -317,19 +317,19 @@ async function getVerificationCode(sinceMs, timeoutMs = 150000) {
       try {
         const messages = await client.fetchAll(`${startUid}:*`, { source: true }, { uid: true });
         fetchError = "";
-        for (const message of messages.reverse()) {
+        const parsedMessages = [];
+        for (const message of messages) {
           if (!message.source) continue;
           const parsed = await simpleParser(message.source);
-          const from = String(parsed.from?.text || "").toLowerCase();
-          if (!from.includes("no-reply@auth.investopedia.com")) continue;
-          const receivedMs = parsed.date?.getTime?.() || 0;
-          if (!receivedMs || receivedMs < sinceMs - 120000) continue;
-          const code = extractVerificationCode({
+          parsedMessages.push({
+            from: parsed.from?.text || "",
+            receivedMs: parsed.date?.getTime?.() || 0,
             subject: parsed.subject || "",
             text: parsed.text || String(parsed.html || ""),
           });
-          if (code) return code;
         }
+        const code = findVerificationCode(parsedMessages, sinceMs);
+        if (code) return code;
       } catch (err) {
         fetchError = String(err?.message || err).slice(0, 200);
       }
@@ -476,6 +476,26 @@ async function resolvePortfolioId(page, previous) {
   return String(id);
 }
 
+async function openSignedInPage(context) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    if (attempt > 1) await context.clearCookies();
+    const page = await context.newPage();
+    page.setDefaultTimeout(30000);
+    await signIn(page);
+    if (!(await page.locator("#code0").count())) return page;
+
+    try {
+      await submitCode(page);
+      await waitForPortfolioPage(page);
+      return page;
+    } catch (err) {
+      if (attempt === 2 || !/verification email/i.test(String(err?.message || err))) throw err;
+      console.warn("Verification email did not arrive. Starting sign-in again.");
+      await page.close().catch(() => {});
+    }
+  }
+}
+
 async function main() {
   if (!GMAIL_APP_PASSWORD) {
     throw new Error(
@@ -509,14 +529,7 @@ async function main() {
     await context.addInitScript(() => {
       Object.defineProperty(navigator, "webdriver", { get: () => undefined });
     });
-    const page = await context.newPage();
-    page.setDefaultTimeout(30000);
-
-    await signIn(page);
-    if (await page.locator("#code0").count()) {
-      await submitCode(page);
-      await waitForPortfolioPage(page);
-    }
+    const page = await openSignedInPage(context);
 
     // Let the portfolio app finish loading and storing its portfolio ID.
     await page.waitForTimeout(2500);
