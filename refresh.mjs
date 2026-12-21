@@ -309,38 +309,34 @@ async function getVerificationCode(sinceMs, timeoutMs = 150000) {
   }
 
   try {
-    await client.mailboxOpen("INBOX");
+    const mailbox = await client.mailboxOpen("INBOX");
+    const startUid = Math.max(1, (mailbox?.uidNext || 1) - 30);
     const deadline = Date.now() + timeoutMs;
-    let searchError = "";
+    let fetchError = "";
     while (Date.now() < deadline) {
-      let uids = [];
       try {
-        uids = await client.search(
-          { since: new Date(sinceMs - 60000), from: "no-reply@auth.investopedia.com" },
-          { uid: true }
-        );
-        searchError = "";
+        const messages = await client.fetchAll(`${startUid}:*`, { source: true }, { uid: true });
+        fetchError = "";
+        for (const message of messages.reverse()) {
+          if (!message.source) continue;
+          const parsed = await simpleParser(message.source);
+          const from = String(parsed.from?.text || "").toLowerCase();
+          if (!from.includes("no-reply@auth.investopedia.com")) continue;
+          const receivedMs = parsed.date?.getTime?.() || 0;
+          if (!receivedMs || receivedMs < sinceMs - 120000) continue;
+          const code = extractVerificationCode({
+            subject: parsed.subject || "",
+            text: parsed.text || String(parsed.html || ""),
+          });
+          if (code) return code;
+        }
       } catch (err) {
-        searchError = String(err?.message || err).slice(0, 200);
-        uids = [];
-      }
-
-      for (const uid of [...uids].reverse()) {
-        const message = await client.fetchOne(uid, { source: true }, { uid: true });
-        if (!message?.source) continue;
-        const parsed = await simpleParser(message.source);
-        const receivedMs = parsed.date?.getTime?.() || 0;
-        if (!receivedMs || receivedMs < sinceMs - 120000) continue;
-        const code = extractVerificationCode({
-          subject: parsed.subject || "",
-          text: parsed.text || String(parsed.html || ""),
-        });
-        if (code) return code;
+        fetchError = String(err?.message || err).slice(0, 200);
       }
       await sleep(4000);
     }
     throw new Error(
-      `Timed out waiting for the Investopedia verification email.${searchError ? ` IMAP search error: ${searchError}` : ""}`
+      `Timed out waiting for the Investopedia verification email.${fetchError ? ` IMAP fetch error: ${fetchError}` : ""}`
     );
   } finally {
     await client.logout().catch(() => {});
